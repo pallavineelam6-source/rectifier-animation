@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rectifiers Interactive Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f5f6; /* Matches the subtle warm tint of your slides */
+            color: #2d1b22;
+            overflow-x: hidden;
+        }
+        /* Custom theme colors matching the presentation aesthetic */
+        .theme-plum { background-color: #6b2d46; }
+        .theme-plum-text { color: #6b2d46; }
+        .theme-plum-border { border-color: #6b2d46; }
+        .theme-lavender { background-color: #efe6ee; }
+        .canvas-card {
+            background: #ffffff;
+            border: 1px solid #e5dce0;
+            box-shadow: 0 4px 20px -2px rgba(107, 45, 70, 0.06);
+        }
+        /* Hide controls in clean PPT presentation mode */
+        body.ppt-embed-mode .ppt-hide {
+            display: none !important;
+        }
+        body.ppt-embed-mode {
+            background-color: #ffffff;
+        }
+        /* Custom range slider */
+        input[type=range] {
+            accent-color: #6b2d46;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-2 sm:p-4 md:p-6">
+
+    <!-- Top Navigation & PPT Integration Bar -->
+    <header class="max-w-6xl w-full mx-auto mb-4 flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-[#e5dce0] shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl theme-plum text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                AC/DC
+            </div>
+            <div>
+                <h1 class="text-lg sm:text-xl font-bold theme-plum-text leading-tight">Rectifier Circuit Simulator</h1>
+                <p class="text-xs text-gray-500 ppt-hide">Interactive visualization for BEEE Presentation (Slides 2, 3 & 4)</p>
+            </div>
+        </div>
+
+        <!-- Slide Selector Tabs -->
+        <div class="flex flex-wrap justify-center gap-1.5 sm:gap-2 bg-[#f5eff2] p-1.5 rounded-xl w-full md:w-auto">
+            <button onclick="selectCircuit('half')" id="btn-half" class="tab-btn flex-1 md:flex-initial px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 theme-plum text-white shadow-sm">
+                Slide 2: Half-Wave
+            </button>
+            <button onclick="selectCircuit('center')" id="btn-center" class="tab-btn flex-1 md:flex-initial px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 text-gray-600 hover:text-[#6b2d46]">
+                Slide 3: Centre-Tapped
+            </button>
+            <button onclick="selectCircuit('bridge')" id="btn-bridge" class="tab-btn flex-1 md:flex-initial px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 text-gray-600 hover:text-[#6b2d46]">
+                Slide 4: Bridge
+            </button>
+        </div>
+
+        <!-- PPT Helper Button -->
+        <button onclick="openPptModal()" class="ppt-hide hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#6b2d46]/30 text-[#6b2d46] hover:bg-[#efe6ee] text-xs font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+            How to put in PPT
+        </button>
+    </header>
+
+    <!-- Main Simulation Stage -->
+    <main class="max-w-6xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        
+        <!-- Left Column: Animated Circuit Diagram (7 cols) -->
+        <div class="lg:col-span-7 canvas-card rounded-2xl p-4 flex flex-col justify-between relative">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                    <span id="cycle-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 transition-colors">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Positive Half-Cycle (0 to &pi;)
+                    </span>
+                </div>
+                <div class="text-xs font-medium text-gray-500" id="active-diodes-text">
+                    Status: D1 Forward Biased (ON)
+                </div>
+            </div>
+
+            <!-- Responsive Circuit Canvas -->
+            <div class="w-full flex-1 min-h-[280px] sm:min-h-[340px] relative flex items-center justify-center">
+                <canvas id="circuitCanvas" class="w-full h-full rounded-xl"></canvas>
+            </div>
+
+            <!-- Simulation Playback Controls -->
+            <div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button onclick="togglePlay()" id="play-btn" class="px-4 py-2 rounded-xl theme-plum text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:opacity-95 transition shadow-sm">
+                        <span id="play-icon">⏸</span> <span id="play-text">Pause</span>
+                    </button>
+                    <button onclick="stepCycle()" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs sm:text-sm font-medium transition" title="Jump to next half-cycle">
+                        Flip Half-Cycle ⇄
+                    </button>
+                </div>
+
+                <!-- Speed Control -->
+                <div class="flex items-center gap-2 text-xs text-gray-600">
+                    <label for="speedSlider" class="font-medium">Speed:</label>
+                    <input type="range" id="speedSlider" min="0.2" max="2.5" step="0.1" value="1" class="w-24 sm:w-32 cursor-pointer">
+                </div>
+
+                <!-- Filter Capacitor Toggle (Bonus educational feature) -->
+                <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#6b2d46] bg-[#efe6ee] px-3 py-1.5 rounded-xl">
+                    <input type="checkbox" id="filterToggle" onchange="toggleFilter()" class="rounded text-[#6b2d46] focus:ring-0">
+                    <span>Add Filter Capacitor</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Right Column: Live Oscilloscope & Key Formulas (5 cols) -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+            
+            <!-- Waveforms Card -->
+            <div class="canvas-card rounded-2xl p-4 flex-1 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-1">
+                    <h2 class="text-sm font-bold theme-plum-text">Live Oscilloscope Waveforms</h2>
+                    <span class="text-[11px] text-gray-400 font-mono">f = 50 Hz</span>
+                </div>
+                
+                <div class="w-full flex-1 min-h-[220px] sm:min-h-[250px] relative">
+                    <canvas id="waveCanvas" class="w-full h-full rounded-xl"></canvas>
+                </div>
+
+                <!-- Legend -->
+                <div class="mt-2 flex flex-wrap items-center justify-between text-[11px] text-gray-500 pt-2 border-t border-gray-100">
+                    <div class="flex items-center gap-3">
+                        <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-[#6b2d46] inline-block"></span> Output Voltage (V<sub>o</sub>)</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-0.5 border-b border-dashed border-amber-600 inline-block"></span> Average V<sub>dc</sub></span>
+                    </div>
+                    <span id="ripple-freq-badge" class="font-semibold text-[#6b2d46]">f<sub>o</sub> = 50 Hz</span>
+                </div>
+            </div>
+
+            <!-- Slide Summary & Formulas Card (Matches Slide Layout) -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="theme-lavender rounded-2xl p-3.5 border border-[#e0d0dc]">
+                    <h3 class="text-xs font-bold theme-plum-text uppercase tracking-wider mb-1.5">Key Formulas</h3>
+                    <ul id="formula-list" class="text-xs space-y-1 text-gray-800 font-medium">
+                        <li>V<sub>dc</sub> = V<sub>m</sub> / &pi; (0.318 V<sub>m</sub>)</li>
+                        <li>V<sub>rms</sub> = V<sub>m</sub> / 2</li>
+                        <li>Efficiency (&eta;) = 40.6%</li>
+                        <li>PIV = V<sub>m</sub></li>
+                    </ul>
+                </div>
+
+                <div class="bg-white rounded-2xl p-3.5 border border-[#e5dce0] flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-xs font-bold theme-plum-text uppercase tracking-wider mb-1.5">Circuit Path</h3>
+                        <p id="path-explanation" class="text-xs text-gray-600 leading-relaxed">
+                            During positive half-cycle, Diode D is forward biased (ON) and conducts current through load R<sub>L</sub>.
+                        </p>
+                    </div>
+                    <div class="mt-2 pt-1.5 border-t border-gray-100 flex justify-between items-center text-[11px]">
+                        <span class="text-gray-400">Diodes Used:</span>
+                        <span id="diode-count" class="font-bold theme-plum-text">1 Diode</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- PPT Integration Instructions Modal -->
+    <div id="pptModal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gray-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold theme-plum-text">How to Insert into PowerPoint</h3>
+                <button onclick="closePptModal()" class="text-gray-400 hover:text-gray-700 text-xl font-bold">&times;</button>
+            </div>
+            
+            <div class="space-y-4 text-sm text-gray-600">
+                <div class="p-3 bg-[#f8f5f6] rounded-xl border border-[#e5dce0]">
+                    <h4 class="font-bold text-gray-800 mb-1">Method 1: Live Interactive Slide (Best)</h4>
+                    <ol class="list-decimal list-inside space-y-1 text-xs">
+                        <li>Save this file as <code class="bg-white px-1.5 py-0.5 rounded border">rectifier.html</code> (or host it free on GitHub Pages / Netlify / Tiiny.host).</li>
+                        <li>In PowerPoint, go to <strong>Insert &rarr; Get Add-ins</strong> and search for <strong>"Web Viewer"</strong> (free Microsoft add-in).</li>
+                        <li>Paste the link into Web Viewer on your slide. You can even link directly to a specific slide using URL parameters:
+                            <div class="mt-1.5 space-y-1 font-mono text-[11px] bg-white p-2 rounded border">
+                                <div>Slide 2: <b>your-url.html?slide=2</b></div>
+                                <div>Slide 3: <b>your-url.html?slide=3</b></div>
+                                <div>Slide 4: <b>your-url.html?slide=4</b></div>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="p-3 bg-[#f8f5f6] rounded-xl border border-[#e5dce0]">
+                    <h4 class="font-bold text-gray-800 mb-1">Method 2: Offline Action Link (No Internet Needed)</h4>
+                    <p class="text-xs">Keep <code class="bg-white px-1 py-0.5 rounded border">rectifier.html</code> in the same folder as your <code class="bg-white px-1 py-0.5 rounded border">.pptx</code> file. Select any button/shape on Slide 2, 3, or 4 &rarr; <strong>Insert &rarr; Link</strong> &rarr; choose this HTML file. Clicking it during your presentation opens the live simulation immediately!</p>
+                </div>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button onclick="closePptModal()" class="px-4 py-2 rounded-xl theme-plum text-white text-xs font-semibold">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Rectifier Interactive Simulation Engine
+         * Supports Half-Wave (Slide 2), Centre-Tapped (Slide 3), and Bridge (Slide 4)
+         */
+
+        // State variables
+        let currentCircuit = 'half'; // 'half' | 'center' | 'bridge'
+        let isPlaying = true;
+        let phase = 0; // Continuous angle in radians
+        let speedMultiplier = 1.0;
+        let useFilter = false;
+        let capacitorVoltage = 0;
+
+        // DOM Elements
+        const circuitCanvas = document.getElementById('circuitCanvas');
+        const cCtx = circuitCanvas.getContext('2d');
+        const waveCanvas = document.getElementById('waveCanvas');
+        const wCtx = waveCanvas.getContext('2d');
+
+        // Circuit Metadata matching the user's slides
+        const circuitData = {
+            half: {
+                formulas: [
+                    'V<sub>dc</sub> = V<sub>m</sub> / &pi; (0.318 V<sub>m</sub>)',
+                    'V<sub>rms</sub> = V<sub>m</sub> / 2',
+                    'Max Efficiency (&eta;) = 40.6%',
+                    'PIV = V<sub>m</sub> &nbsp;|&nbsp; f<sub>o</sub> = f (50 Hz)'
+                ],
+                diodes: '1 Diode',
+                rippleFreq: 'fo = 50 Hz',
+                posDesc: 'A is positive: Diode D is forward biased (ON) and conducts current through RL.',
+                negDesc: 'A is negative: Diode D is reverse biased (OFF). Open circuit — 0 V across RL.'
+            },
+            center: {
+                formulas: [
+                    'V<sub>dc</sub> = 2V<sub>m</sub> / &pi; (0.637 V<sub>m</sub>)',
+                    'V<sub>rms</sub> = V<sub>m</sub> / &radic;2',
+                    'Max Efficiency (&eta;) = 81.2%',
+                    'PIV = 2V<sub>m</sub> &nbsp;|&nbsp; f<sub>o</sub> = 2f (100 Hz)'
+                ],
+                diodes: '2 Diodes + CT',
+                rippleFreq: 'fo = 100 Hz',
+                posDesc: 'A (+), B (-): D1 is ON, D2 is OFF. Path: A → D1 → K → RL → CT.',
+                negDesc: 'B (+), A (-): D2 is ON, D1 is OFF. Path: B → D2 → K → RL → CT (same direction!).'
+            },
+            bridge: {
+                formulas: [
+                    'V<sub>dc</sub> = 2V<sub>m</sub> / &pi; (0.637 V<sub>m</sub>)',
+                    'V<sub>rms</sub> = V<sub>m</sub> / &radic;2',
+                    'Max Efficiency (&eta;) = 81.2%',
+                    'PIV = V<sub>m</sub> &nbsp;|&nbsp; f<sub>o</sub> = 2f (100 Hz)'
+                ],
+                diodes: '4 Diodes (Bridge)',
+                rippleFreq: 'fo = 100 Hz',
+                posDesc: 'A (+): D1 & D2 are ON; D3 & D4 are OFF. Path: A → P → D1 → RL → D2 → Q → B.',
+                negDesc: 'B (+): D3 & D4 are ON; D1 & D2 are OFF. Path: B → Q → D3 → RL → D4 → P → A.'
+            }
+        };
+
+        // Handle URL query params for direct PowerPoint slide linking (?slide=2, ?slide=3, ?slide=4, ?embed=1)
+        function parseUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            const slide = params.get('slide');
+            if (slide === '2') selectCircuit('half');
+            else if (slide === '3') selectCircuit('center');
+            else if (slide === '4') selectCircuit('bridge');
+
+            if (params.get('embed') === '1') {
+                document.body.classList.add('ppt-embed-mode');
+            }
+        }
+
+        // Switch between Slide 2, 3, and 4
+        function selectCircuit(type) {
+            currentCircuit = type;
+            capacitorVoltage = 0;
+
+            // Update active tab styling
+            ['half', 'center', 'bridge'].forEach(t => {
+                const btn = document.getElementById(`btn-${t}`);
+                if (t === type) {
+                    btn.className = 'tab-btn flex-1 md:flex-initial px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 theme-plum text-white shadow-sm';
+                } else {
+                    btn.className = 'tab-btn flex-1 md:flex-initial px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-200 text-gray-600 hover:text-[#6b2d46]';
+                }
+            });
+
+            // Update Formulas & Metadata
+            const data = circuitData[type];
+            document.getElementById('formula-list').innerHTML = data.formulas.map(f => `<li>${f}</li>`).join('');
+            document.getElementById('diode-count').textContent = data.diodes;
+            document.getElementById('ripple-freq-badge').innerHTML = data.rippleFreq.replace('fo', 'f<sub>o</sub>');
+            
+            updateStatusUI();
+        }
+
+        function togglePlay() {
+            isPlaying = !isPlaying;
+            document.getElementById('play-icon').textContent = isPlaying ? '⏸' : '▶';
+            document.getElementById('play-text').textContent = isPlaying ? 'Pause' : 'Play';
+        }
+
+        function stepCycle() {
+            // Jump ahead by PI radians to instantly flip positive/negative half-cycle
+            phase += Math.PI;
+            updateStatusUI();
+        }
+
+        function toggleFilter() {
+            useFilter = document.getElementById('filterToggle').checked;
+            capacitorVoltage = 0;
+        }
+
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            speedMultiplier = parseFloat(e.target.value);
+        });
+
+        function openPptModal() {
+            const modal = document.getElementById('pptModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePptModal() {
+            const modal = document.getElementById('pptModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Resize canvases crisply for Retina/High-DPI screens
+        function resizeCanvases() {
+            [circuitCanvas, waveCanvas].forEach(canvas => {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            });
+        }
+        window.addEventListener('resize', resizeCanvases);
+
+        // Update UI text based on current half-cycle
+        function updateStatusUI() {
+            const sinVal = Math.sin(phase);
+            const isPositive = sinVal >= 0;
+            const badge = document.getElementById('cycle-badge');
+            const statusText = document.getElementById('active-diodes-text');
+            const pathDesc = document.getElementById('path-explanation');
+            const data = circuitData[currentCircuit];
+
+            if (isPositive) {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Positive Half-Cycle (0 to &pi;)';
+                pathDesc.textContent = data.posDesc;
+                if (currentCircuit === 'half') statusText.textContent = 'Diode D: ON (Conducting)';
+                if (currentCircuit === 'center') statusText.textContent = 'D1: ON | D2: OFF';
+                if (currentCircuit === 'bridge') statusText.textContent = 'D1, D2: ON | D3, D4: OFF';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Negative Half-Cycle (&pi; to 2&pi;)';
+                pathDesc.textContent = data.negDesc;
+                if (currentCircuit === 'half') statusText.textContent = 'Diode D: OFF (Blocking)';
+                if (currentCircuit === 'center') statusText.textContent = 'D1: OFF | D2: ON';
+                if (currentCircuit === 'bridge') statusText.textContent = 'D1, D2: OFF | D3, D4: ON';
+            }
+        }
+
+        // ==========================================
+        // DRAWING HELPERS FOR ELECTRONIC COMPONENTS
+        // ==========================================
+
+        function drawACSource(ctx, x, y, r, sinVal) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#6b2d46';
+            ctx.stroke();
+
+            // Sine wave inside circle
+            ctx.beginPath();
+            for (let i = -r * 0.55; i <= r * 0.55; i++) {
+                const wy = y - Math.sin((i / (r * 0.55)) * Math.PI) * (r * 0.35);
+                if (i === -r * 0.55) ctx.moveTo(x + i, wy);
+                else ctx.lineTo(x + i, wy);
+            }
+            ctx.strokeStyle = '#6b2d46';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.font = '600 10px Inter';
+            ctx.fillStyle = '#6b7280';
+            ctx.textAlign = 'center';
+            ctx.fillText('AC Mains', x, y + r + 14);
+            ctx.restore();
+        }
+
+        function drawTransformer(ctx, x, topY, botY, isCenterTapped) {
+            ctx.save();
+            const h = botY - topY;
+            const coils = 5;
+            const coilH = h / coils;
+
+            // Primary coils (left)
+            ctx.strokeStyle = '#4b5563';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < coils; i++) {
+                ctx.beginPath();
+                ctx.arc(x - 12, topY + i * coilH + coilH / 2, coilH / 2, -Math.PI / 2, Math.PI / 2);
+                ctx.stroke();
+            }
+
+            // Core vertical lines
+            ctx.beginPath();
+            ctx.moveTo(x - 3, topY - 5);
+            ctx.lineTo(x - 3, botY + 5);
+            ctx.moveTo(x + 3, topY - 5);
+            ctx.lineTo(x + 3, botY + 5);
+            ctx.strokeStyle = '#6b2d46';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Secondary coils (right)
+            ctx.strokeStyle = '#4b5563';
+            for (let i = 0; i < coils; i++) {
+                ctx.beginPath();
+                ctx.arc(x + 12, topY + i * coilH + coilH / 2, coilH / 2, Math.PI / 2, -Math.PI / 2);
+                ctx.stroke();
+            }
+
+            // Center Tap label
+            if (isCenterTapped) {
+                const midY = (topY + botY) / 2;
+                ctx.fillStyle = '#6b2d46';
+                ctx.beginPath();
+                ctx.arc(x + 12, midY, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.font = '700 11px Inter';
+                ctx.fillText('CT', x + 26, midY - 6);
+            }
+            ctx.restore();
+        }
+
+        function drawDiode(ctx, x, y, angleRad, isOn, label, labelOffset = {x: 0, y: -18}) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angleRad);
+
+            const size = 12;
+            // Glow if conducting
+            if (isOn) {
+                ctx.shadowColor = 'rgba(16, 185, 129, 0.5)';
+                ctx.shadowBlur = 10;
+            }
+
+            // Triangle (Anode)
+            ctx.beginPath();
+            ctx.moveTo(-size, -size * 0.85);
+            ctx.lineTo(-size, size * 0.85);
+            ctx.lineTo(size, 0);
+            ctx.closePath();
+            ctx.fillStyle = isOn ? '#10b981' : '#e5e7eb';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = isOn ? '#059669' : '#9ca3af';
+            ctx.stroke();
+
+            // Cathode bar
+            ctx.beginPath();
+            ctx.moveTo(size, -size * 0.9);
+            ctx.lineTo(size, size * 0.9);
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = isOn ? '#059669' : '#9ca3af';
+            ctx.stroke();
+
+            // Red X if OFF
+            if (!isOn) {
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-6, -14);
+                ctx.lineTo(6, -2);
+                ctx.moveTo(6, -14);
+                ctx.lineTo(-6, -2);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+
+            // Label (unrotated)
+            ctx.save();
+            ctx.font = '700 11px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isOn ? '#059669' : '#6b7280';
+            ctx.fillText(`${label} (${isOn ? 'ON' : 'OFF'})`, x + labelOffset.x, y + labelOffset.y);
+            ctx.restore();
+        }
+
+        function drawResistor(ctx, x, topY, botY, isActive) {
+            ctx.save();
+            const midY = (topY + botY) / 2;
+            const zH = 44;
+            const startY = midY - zH / 2;
+
+            // Top & bottom leads
+            ctx.beginPath();
+            ctx.moveTo(x, topY);
+            ctx.lineTo(x, startY);
+            ctx.moveTo(x, startY + zH);
+            ctx.lineTo(x, botY);
+            ctx.strokeStyle = isActive ? '#6b2d46' : '#9ca3af';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            // Zigzag body
+            ctx.beginPath();
+            ctx.moveTo(x, startY);
+            const steps = 6;
+            const stepH = zH / steps;
+            for (let i = 1; i <= steps; i++) {
+                const offsetX = (i === steps) ? 0 : (i % 2 === 1 ? 8 : -8);
+                ctx.lineTo(x + offsetX, startY + i * stepH);
+            }
+            ctx.strokeStyle = isActive ? '#6b2d46' : '#6b7280';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Labels
+            ctx.font = '700 12px Inter';
+            ctx.fillStyle = '#2d1b22';
+            ctx.textAlign = 'left';
+            ctx.fillText('RL', x + 13, midY + 4);
+
+            // Output Polarity (+ and -)
+            if (isActive) {
+                ctx.fillStyle = '#059669';
+                ctx.font = '700 13px Inter';
+                ctx.fillText('+', x + 12, startY - 4);
+                ctx.fillStyle = '#6b2d46';
+                ctx.fillText('−', x + 12, startY + zH + 14);
+            }
+            ctx.restore();
+        }
+
+        function drawCapacitor(ctx, x, topY, botY) {
+            if (!useFilter) return;
+            ctx.save();
+            const midY = (topY + botY) / 2;
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 2;
+
+            // Wires
+            ctx.beginPath();
+            ctx.moveTo(x, topY);
+            ctx.lineTo(x, midY - 6);
+            ctx.moveTo(x, midY + 6);
+            ctx.lineTo(x, botY);
+            ctx.stroke();
+
+            // Plates
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x - 12, midY - 6);
+            ctx.lineTo(x + 12, midY - 6);
+            ctx.moveTo(x - 12, midY + 6);
+            ctx.lineTo(x + 12, midY + 6);
+            ctx.stroke();
+
+            ctx.font = '700 11px Inter';
+            ctx.fillStyle = '#2563eb';
+            ctx.fillText('C', x + 15, midY + 4);
+            ctx.restore();
+        }
+
+        // Animated current dots flowing along a polyline path
+        function drawCurrentDots(ctx, points, speedPhase, intensity) {
+            if (intensity <= 0.05) return;
+            ctx.save();
+            
+            // Calculate total path length
+            let segments = [];
+            let totalLen = 0;
+            for (let i = 0; i < points.length - 1; i++) {
+                const dx = points[i+1].x - points[i].x;
+                const dy = points[i+1].y - points[i].y;
+                const len = Math.hypot(dx, dy);
+                segments.push({ p1: points[i], p2: points[i+1], len });
+                totalLen += len;
+            }
+
+            const spacing = 26;
+            const offset = (speedPhase * 28) % spacing;
+
+            ctx.fillStyle = '#6b2d46';
+            for (let d = offset; d < totalLen; d += spacing) {
+                // Find which segment d falls into
+                let acc = 0;
+                for (let seg of segments) {
+                    if (d <= acc + seg.len) {
+                        const t = (d - acc) / seg.len;
+                        const px = seg.p1.x + (seg.p2.x - seg.p1.x) * t;
+                        const py = seg.p1.y + (seg.p2.y - seg.p1.y) * t;
+                        
+                        ctx.beginPath();
+                        ctx.arc(px, py, 3.5 * Math.min(1, intensity + 0.4), 0, Math.PI * 2);
+                        ctx.fill();
+                        break;
+                    }
+                    acc += seg.len;
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawPolarityMarkers(ctx, x, topY, botY, isPos) {
+            ctx.save();
+            ctx.font = '700 15px Inter';
+            ctx.textAlign = 'center';
+            
+            // Top terminal A
+            ctx.fillStyle = isPos ? '#059669' : '#e11d48';
+            ctx.fillText(isPos ? '+' : '−', x, topY - 8);
+            ctx.fillStyle = '#374151';
+            ctx.font = '600 11px Inter';
+            ctx.fillText('A', x - 14, topY - 8);
+
+            // Bottom terminal B
+            ctx.font = '700 15px Inter';
+            ctx.fillStyle = isPos ? '#e11d48' : '#059669';
+            ctx.fillText(isPos ? '−' : '+', x, botY + 18);
+            ctx.fillStyle = '#374151';
+            ctx.font = '600 11px Inter';
+            ctx.fillText('B', x - 14, botY + 18);
+            ctx.restore();
+        }
+
+        // ==========================================
+        // RENDER CIRCUIT SCHEMATICS
+        // ==========================================
+
+        function renderCircuit() {
+            const w = circuitCanvas.clientWidth;
+            const h = circuitCanvas.clientHeight;
+            cCtx.clearRect(0, 0, w, h);
+
+            const sinVal = Math.sin(phase);
+            const isPos = sinVal >= 0;
+            const absSin = Math.abs(sinVal);
+
+            // Common coordinates scaled to canvas size
+            const acX = w * 0.12;
+            const txX = w * 0.27;
+            const topY = h * 0.22;
+            const botY = h * 0.78;
+            const midY = (topY + botY) / 2;
+
+            // Draw AC Source + Primary Transformer Connections
+            drawACSource(cCtx, acX, midY, Math.min(24, w * 0.045), sinVal);
+            cCtx.strokeStyle = '#6b7280';
+            cCtx.lineWidth = 2;
+            cCtx.beginPath();
+            cCtx.moveTo(acX, midY - Math.min(24, w * 0.045));
+            cCtx.lineTo(acX, topY + 10);
+            cCtx.lineTo(txX - 12, topY + 10);
+            cCtx.moveTo(acX, midY + Math.min(24, w * 0.045));
+            cCtx.lineTo(acX, botY - 10);
+            cCtx.lineTo(txX - 12, botY - 10);
+            cCtx.stroke();
+
+            if (currentCircuit === 'half') {
+                // --- SLIDE 2: HALF-WAVE RECTIFIER ---
+                drawTransformer(cCtx, txX, topY, botY, false);
+                drawPolarityMarkers(cCtx, txX + 24, topY, botY, isPos);
+
+                const diodeX = w * 0.52;
+                const loadX = w * 0.78;
+
+                // Circuit wires
+                cCtx.strokeStyle = isPos ? '#6b2d46' : '#9ca3af';
+                cCtx.lineWidth = 2.2;
+                cCtx.beginPath();
+                cCtx.moveTo(txX + 12, topY);
+                cCtx.lineTo(loadX, topY);
+                cCtx.moveTo(txX + 12, botY);
+                cCtx.lineTo(loadX, botY);
+                cCtx.stroke();
+
+                if (useFilter) {
+                    drawCapacitor(cCtx, loadX - w * 0.1, topY, botY);
+                }
+
+                drawResistor(cCtx, loadX, topY, botY, isPos || useFilter);
+                drawDiode(cCtx, diodeX, topY, 0, isPos, 'D');
+
+                // Animated current loop during positive half-cycle
+                if (isPos) {
+                    const loopPath = [
+                        {x: txX + 12, y: topY},
+                        {x: loadX, y: topY},
+                        {x: loadX, y: botY},
+                        {x: txX + 12, y: botY}
+                    ];
+                    drawCurrentDots(cCtx, loopPath, phase, absSin);
+                } else {
+                    cCtx.font = '600 12px Inter';
+                    cCtx.fillStyle = '#e11d48';
+                    cCtx.textAlign = 'center';
+                    cCtx.fillText('No current flows (Open Switch)', (diodeX + loadX) / 2, midY);
+                }
+
+            } else if (currentCircuit === 'center') {
+                // --- SLIDE 3: FULL-WAVE CENTRE-TAPPED RECTIFIER ---
+                drawTransformer(cCtx, txX, topY, botY, true);
+                drawPolarityMarkers(cCtx, txX + 24, topY, botY, isPos);
+
+                const diodeX = w * 0.50;
+                const joinX = w * 0.65;
+                const loadX = w * 0.85;
+
+                // Top & bottom branches
+                cCtx.lineWidth = 2.2;
+                
+                // Top rail (D1)
+                cCtx.strokeStyle = isPos ? '#6b2d46' : '#cbd5e1';
+                cCtx.beginPath();
+                cCtx.moveTo(txX + 12, topY);
+                cCtx.lineTo(joinX, topY);
+                cCtx.lineTo(joinX, midY);
+                cCtx.stroke();
+
+                // Bottom rail (D2)
+                cCtx.strokeStyle = !isPos ? '#6b2d46' : '#cbd5e1';
+                cCtx.beginPath();
+                cCtx.moveTo(txX + 12, botY);
+                cCtx.lineTo(joinX, botY);
+                cCtx.lineTo(joinX, midY);
+                cCtx.stroke();
+
+                // Center tap return & Load RL
+                cCtx.strokeStyle = '#6b2d46';
+                cCtx.beginPath();
+                cCtx.moveTo(txX + 12, midY);
+                cCtx.lineTo(joinX - 18, midY);
+                // Bridge jump arc over joinX wire
+                cCtx.arc(joinX, midY, 6, Math.PI, 0, false);
+                cCtx.lineTo(loadX, midY);
+                // Output wire from joinX down to bottom of RL
+                cCtx.moveTo(joinX, midY + 12);
+                cCtx.lineTo(joinX, botY - 12);
+                cCtx.lineTo(loadX, botY - 12);
+                cCtx.stroke();
+
+                // Label Node K
+                cCtx.fillStyle = '#6b2d46';
+                cCtx.font = '700 11px Inter';
+                cCtx.fillText('K', joinX + 10, midY - 10);
+
+                if (useFilter) {
+                    drawCapacitor(cCtx, loadX - w * 0.08, midY, botY - 12);
+                }
+
+                drawResistor(cCtx, loadX, midY, botY - 12, true);
+                drawDiode(cCtx, diodeX, topY, 0, isPos, 'D1', {x: 0, y: -18});
+                drawDiode(cCtx, diodeX, botY, 0, !isPos, 'D2', {x: 0, y: 26});
+
+                // Current path animation
+                if (isPos) {
+                    const topLoop = [
+                        {x: txX + 12, y: topY},
+                        {x: joinX, y: topY},
+                        {x: joinX, y: botY - 12},
+                        {x: loadX, y: botY - 12},
+                        {x: loadX, y: midY},
+                        {x: txX + 12, y: midY}
+                    ];
+                    drawCurrentDots(cCtx, topLoop, phase, absSin);
+                } else {
+                    const botLoop = [
+                        {x: txX + 12, y: botY},
+                        {x: joinX, y: botY},
+                        {x: joinX, y: botY - 12},
+                        {x: loadX, y: botY - 12},
+                        {x: loadX, y: midY},
+                        {x: txX + 12, y: midY}
+                    ];
+                    drawCurrentDots(cCtx, botLoop, phase, absSin);
+                }
+
+            } else if (currentCircuit === 'bridge') {
+                // --- SLIDE 4: FULL-WAVE BRIDGE RECTIFIER ---
+                drawTransformer(cCtx, txX, topY, botY, false);
+                drawPolarityMarkers(cCtx, txX + 24, topY, botY, isPos);
+
+                // Diamond bridge coordinates
+                const cx = w * 0.56;
+                const cy = midY;
+                const rx = Math.min(w * 0.16, 110);
+                const ry = Math.min(h * 0.30, 95);
+
+                const pNode = { x: cx, y: cy - ry }; // Top (+)
+                const qNode = { x: cx, y: cy + ry }; // Bottom (-)
+                const lNode = { x: cx - rx, y: cy }; // Left AC in
+                const rNode = { x: cx + rx, y: cy }; // Right AC in
+
+                // Wires from transformer secondary to Left & Right bridge nodes
+                cCtx.strokeStyle = '#4b5563';
+                cCtx.lineWidth = 2;
+                cCtx.beginPath();
+                // A to Left node
+                cCtx.moveTo(txX + 12, topY);
+                cCtx.lineTo(lNode.x, topY);
+                cCtx.lineTo(lNode.x, lNode.y);
+                // B to Right node (routed neatly below)
+                cCtx.moveTo(txX + 12, botY);
+                cCtx.lineTo(rNode.x, botY);
+                cCtx.lineTo(rNode.x, rNode.y);
+                cCtx.stroke();
+
+                // Bridge Diamond Arms
+                // Arm 1: Left to Top (D1 - conducts on Positive)
+                cCtx.strokeStyle = isPos ? '#10b981' : '#cbd5e1';
+                cCtx.beginPath(); cCtx.moveTo(lNode.x, lNode.y); cCtx.lineTo(pNode.x, pNode.y); cCtx.stroke();
+
+                // Arm 2: Bottom to Right (D2 - conducts on Positive)
+                cCtx.strokeStyle = isPos ? '#10b981' : '#cbd5e1';
+                cCtx.beginPath(); cCtx.moveTo(qNode.x, qNode.y); cCtx.lineTo(rNode.x, rNode.y); cCtx.stroke();
+
+                // Arm 3: Right to Top (D3 - conducts on Negative)
+                cCtx.strokeStyle = !isPos ? '#10b981' : '#cbd5e1';
+                cCtx.beginPath(); cCtx.moveTo(rNode.x, rNode.y); cCtx.lineTo(pNode.x, pNode.y); cCtx.stroke();
+
+                // Arm 4: Bottom to Left (D4 - conducts on Negative)
+                cCtx.strokeStyle = !isPos ? '#10b981' : '#cbd5e1';
+                cCtx.beginPath(); cCtx.moveTo(qNode.x, qNode.y); cCtx.lineTo(lNode.x, lNode.y); cCtx.stroke();
+
+                // Load RL inside/beside bridge from P (+) to Q (-)
+                const loadX = w * 0.86;
+                cCtx.strokeStyle = '#6b2d46';
+                cCtx.lineWidth = 2.2;
+                cCtx.beginPath();
+                cCtx.moveTo(pNode.x, pNode.y);
+                cCtx.lineTo(loadX, pNode.y);
+                cCtx.moveTo(qNode.x, qNode.y);
+                cCtx.lineTo(loadX, qNode.y);
+                cCtx.stroke();
+
+                if (useFilter) {
+                    drawCapacitor(cCtx, loadX - w * 0.08, pNode.y, qNode.y);
+                }
+                drawResistor(cCtx, loadX, pNode.y, qNode.y, true);
+
+                // Node Labels P & Q
+                cCtx.fillStyle = '#6b2d46';
+                cCtx.font = '700 11px Inter';
+                cCtx.fillText('P (+)', pNode.x, pNode.y - 10);
+                cCtx.fillText('Q (−)', qNode.x, qNode.y + 18);
+
+                // Draw 4 Diodes on the diamond edges
+                const angle = Math.atan2(ry, rx);
+                // D1: L -> P
+                drawDiode(cCtx, (lNode.x + pNode.x)/2, (lNode.y + pNode.y)/2, -angle, isPos, 'D1', {x: -36, y: -12});
+                // D3: R -> P
+                drawDiode(cCtx, (rNode.x + pNode.x)/2, (rNode.y + pNode.y)/2, -(Math.PI - angle), !isPos, 'D3', {x: 38, y: -12});
+                // D4: Q -> L
+                drawDiode(cCtx, (qNode.x + lNode.x)/2, (qNode.y + lNode.y)/2, -(Math.PI - angle), !isPos, 'D4', {x: -36, y: 20});
+                // D2: Q -> R
+                drawDiode(cCtx, (qNode.x + rNode.x)/2, (qNode.y + rNode.y)/2, -angle, isPos, 'D2', {x: 38, y: 20});
+
+                // Animated Current Path
+                if (isPos) {
+                    const posBridgePath = [
+                        {x: txX + 12, y: topY},
+                        {x: lNode.x, y: topY},
+                        lNode,
+                        pNode,
+                        {x: loadX, y: pNode.y},
+                        {x: loadX, y: qNode.y},
+                        qNode,
+                        rNode,
+                        {x: rNode.x, y: botY},
+                        {x: txX + 12, y: botY}
+                    ];
+                    drawCurrentDots(cCtx, posBridgePath, phase, absSin);
+                } else {
+                    const negBridgePath = [
+                        {x: txX + 12, y: botY},
+                        {x: rNode.x, y: botY},
+                        rNode,
+                        pNode,
+                        {x: loadX, y: pNode.y},
+                        {x: loadX, y: qNode.y},
+                        qNode,
+                        lNode,
+                        {x: lNode.x, y: topY},
+                        {x: txX + 12, y: topY}
+                    ];
+                    drawCurrentDots(cCtx, negBridgePath, phase, absSin);
+                }
+            }
+        }
+
+        // ==========================================
+        // RENDER OSCILLOSCOPE WAVEFORMS (INPUT & OUTPUT)
+        // ==========================================
+
+        function renderWaveforms() {
+            const w = waveCanvas.clientWidth;
+            const h = waveCanvas.clientHeight;
+            wCtx.clearRect(0, 0, w, h);
+
+            const padL = 32;
+            const padR = 16;
+            const plotW = w - padL - padR;
+
+            // Split into Top Graph (Input AC) and Bottom Graph (Output DC)
+            const topMidY = h * 0.25;
+            const botBaseY = h * 0.85;
+            const amp = h * 0.17;
+
+            // Helper to draw axes
+            function drawAxis(yZero, title, isBipolar) {
+                wCtx.save();
+                wCtx.strokeStyle = '#cbd5e1';
+                wCtx.lineWidth = 1;
+                // Horizontal axis
+                wCtx.beginPath();
+                wCtx.moveTo(padL, yZero);
+                wCtx.lineTo(w - padR, yZero);
+                wCtx.stroke();
+
+                // Vertical axis
+                wCtx.beginPath();
+                wCtx.moveTo(padL, isBipolar ? yZero - amp - 8 : yZero - amp * 1.45);
+                wCtx.lineTo(padL, isBipolar ? yZero + amp + 8 : yZero + 8);
+                wCtx.stroke();
+
+                // Title
+                wCtx.fillStyle = '#6b2d46';
+                wCtx.font = '700 11px Inter';
+                wCtx.fillText(title, padL + 6, isBipolar ? yZero - amp - 4 : yZero - amp * 1.45 + 4);
+
+                // Pi markers
+                wCtx.fillStyle = '#9ca3af';
+                wCtx.font = '10px Inter';
+                wCtx.textAlign = 'center';
+                const labels = ['0', 'π', '2π', '3π', '4π'];
+                for (let i = 0; i <= 4; i++) {
+                    const lx = padL + (plotW / 4) * i;
+                    wCtx.fillText(labels[i], lx, yZero + 12);
+                }
+                wCtx.restore();
+            }
+
+            drawAxis(topMidY, 'Input (AC)', true);
+            drawAxis(botBaseY, useFilter ? 'Filtered Output (Steady DC)' : 'Output (Pulsating DC)', false);
+
+            const totalCycles = 4 * Math.PI; // 0 to 4pi
+            const currentCursorAngle = phase % totalCycles;
+
+            // 1. Draw Input AC Sine Wave (0 to 4pi)
+            wCtx.save();
+            wCtx.beginPath();
+            for (let px = 0; px <= plotW; px++) {
+                const theta = (px / plotW) * totalCycles;
+                const y = topMidY - Math.sin(theta) * amp;
+                if (px === 0) wCtx.moveTo(padL + px, y);
+                else wCtx.lineTo(padL + px, y);
+            }
+            wCtx.strokeStyle = '#8b5cf6';
+            wCtx.lineWidth = 2;
+            wCtx.stroke();
+            wCtx.restore();
+
+            // 2. Draw Output Rectified Wave (0 to 4pi)
+            wCtx.save();
+            wCtx.beginPath();
+            wCtx.moveTo(padL, botBaseY);
+
+            let simCapV = 0;
+            const dischargeRate = currentCircuit === 'half' ? 0.0018 : 0.0009;
+
+            for (let px = 0; px <= plotW; px++) {
+                const theta = (px / plotW) * totalCycles;
+                const s = Math.sin(theta);
+                let rectVal = 0;
+
+                if (currentCircuit === 'half') {
+                    rectVal = s > 0 ? s : 0;
+                } else {
+                    rectVal = Math.abs(s);
+                }
+
+                if (useFilter) {
+                    if (rectVal > simCapV) simCapV = rectVal;
+                    else simCapV = Math.max(0, simCapV - dischargeRate * (totalCycles / plotW) * 180);
+                    rectVal = simCapV;
+                }
+
+                const y = botBaseY - rectVal * (amp * 1.35);
+                wCtx.lineTo(padL + px, y);
+            }
+
+            // Shaded fill under output curve
+            wCtx.lineTo(padL + plotW, botBaseY);
+            wCtx.closePath();
+            wCtx.fillStyle = 'rgba(107, 45, 70, 0.14)';
+            wCtx.fill();
+
+            // Stroke output curve
+            wCtx.strokeStyle = '#6b2d46';
+            wCtx.lineWidth = 2.4;
+            wCtx.stroke();
+            wCtx.restore();
+
+            // 3. Draw Average Vdc Dashed Line
+            wCtx.save();
+            let vdcRatio = currentCircuit === 'half' ? (1 / Math.PI) : (2 / Math.PI);
+            if (useFilter) vdcRatio = 0.92;
+            const vdcY = botBaseY - vdcRatio * (amp * 1.35);
+
+            wCtx.setLineDash([5, 4]);
+            wCtx.strokeStyle = '#d97706';
+            wCtx.lineWidth = 1.5;
+            wCtx.beginPath();
+            wCtx.moveTo(padL, vdcY);
+            wCtx.lineTo(padL + plotW, vdcY);
+            wCtx.stroke();
+
+            wCtx.setLineDash([]);
+            wCtx.fillStyle = '#d97706';
+            wCtx.font = '700 10px Inter';
+            wCtx.fillText('Vdc', padL + plotW - 18, vdcY - 4);
+            wCtx.restore();
+
+            // 4. Draw Live Moving Time Cursor across both graphs
+            const cursorX = padL + (currentCursorAngle / totalCycles) * plotW;
+            wCtx.save();
+            wCtx.strokeStyle = '#10b981';
+            wCtx.lineWidth = 1.5;
+            wCtx.setLineDash([3, 3]);
+            wCtx.beginPath();
+            wCtx.moveTo(cursorX, topMidY - amp - 6);
+            wCtx.lineTo(cursorX, botBaseY + 6);
+            wCtx.stroke();
+
+            // Dot on Input wave
+            const inDotY = topMidY - Math.sin(currentCursorAngle) * amp;
+            wCtx.setLineDash([]);
+            wCtx.fillStyle = '#8b5cf6';
+            wCtx.beginPath();
+            wCtx.arc(cursorX, inDotY, 4.5, 0, Math.PI * 2);
+            wCtx.fill();
+
+            // Dot on Output wave
+            const sNow = Math.sin(currentCursorAngle);
+            let outNow = currentCircuit === 'half' ? Math.max(0, sNow) : Math.abs(sNow);
+            if (useFilter) outNow = Math.max(outNow, 0.86);
+            const outDotY = botBaseY - outNow * (amp * 1.35);
+
+            wCtx.fillStyle = '#6b2d46';
+            wCtx.beginPath();
+            wCtx.arc(cursorX, outDotY, 5, 0, Math.PI * 2);
+            wCtx.fill();
+            wCtx.restore();
+        }
+
+        // ==========================================
+        // MAIN ANIMATION LOOP
+        // ==========================================
+        let lastHalfCyclePositive = true;
+
+        function animate() {
+            if (isPlaying) {
+                phase += 0.032 * speedMultiplier;
+                const nowPositive = Math.sin(phase) >= 0;
+                if (nowPositive !== lastHalfCyclePositive) {
+                    lastHalfCyclePositive = nowPositive;
+                    updateStatusUI();
+                }
+            }
+
+            renderCircuit();
+            renderWaveforms();
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function() {
+            parseUrlParams();
+            resizeCanvases();
+            updateStatusUI();
+            animate();
+        };
+    </script>
+</body>
+</html>
